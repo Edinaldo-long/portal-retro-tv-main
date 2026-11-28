@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Retro TV</title>
+  <style>
+    :root {
+      --bg: #090b10;
+      --surface: #131722;
+      --card: #1a202e;
+      --focus: #38bdf8;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: radial-gradient(circle at top, #131b2e 0%, var(--bg) 70%);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Barra Superior */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1.25rem 2.5rem;
+      background: rgba(13, 17, 26, 0.85);
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .logo { font-size: 1.35rem; font-weight: 800; letter-spacing: 1px; color: var(--focus); }
+    nav { display: flex; gap: 0.75rem; }
+    .tab {
+      background: transparent;
+      border: 2px solid transparent;
+      color: var(--muted);
+      padding: 0.55rem 1.2rem;
+      border-radius: 999px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab.active {
+      background: var(--focus);
+      color: #090b10;
+    }
+    .status-bar { display: flex; align-items: center; gap: 1rem; font-size: 0.9rem; color: var(--muted); }
+    .pad-indicator {
+      padding: 0.3rem 0.7rem;
+      border-radius: 6px;
+      background: #1e293b;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .pad-indicator.connected { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+
+    /* Area Principal */
+    main {
+      flex: 1;
+      padding: 2rem 2.5rem;
+      overflow-y: auto;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 1.25rem;
+    }
+    .tile {
+      background: var(--card);
+      border: 3px solid transparent;
+      border-radius: 14px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 150px;
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+    }
+    .tile:hover, .tile.focused {
+      transform: scale(1.04);
+      border-color: var(--focus);
+      box-shadow: 0 0 25px rgba(56, 189, 248, 0.35);
+      outline: none;
+    }
+    .tile-icon { font-size: 2.2rem; margin-bottom: 0.75rem; }
+    .tile-title { font-size: 1.1rem; font-weight: 700; word-break: break-word; }
+    .tile-sub { font-size: 0.8rem; color: var(--muted); margin-top: 0.35rem; text-transform: uppercase; }
+    .photo-thumb {
+      width: 100%;
+      height: 130px;
+      object-fit: cover;
+      border-radius: 8px;
+      margin-bottom: 0.6rem;
+    }
+
+    /* Rodape de Dicas */
+    footer {
+      padding: 0.8rem 2.5rem;
+      background: rgba(9, 11, 16, 0.95);
+      border-top: 1px solid rgba(255,255,255,0.06);
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    kbd {
+      background: #1e293b;
+      padding: 0.15rem 0.45rem;
+      border-radius: 4px;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* Tela Cheia (Player / Emulador / Foto) */
+    #overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: #000;
+      z-index: 999;
+      flex-direction: column;
+    }
+    #overlay.open { display: flex; }
+    .overlay-top {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      padding: 0.8rem 1.5rem;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.85), transparent);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+    }
+    .btn-exit {
+      background: #ef4444;
+      color: #fff;
+      border: none;
+      padding: 0.45rem 1rem;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #stage { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+    #stage video, #stage iframe { width: 100%; height: 100%; border: none; }
+    #stage img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">PORTAL RETRO TV</div>
+    <nav id="tabs">
+      <button class="tab active" data-tab="jogos">🕹️ Jogos Retrô</button>
+      <button class="tab" data-tab="filmes">🎬 Filmes</button>
+      <button class="tab" data-tab="streamings">📺 Streaming</button>
+      <button class="tab" data-tab="fotos">🖼️ Fotos</button>
+      <button class="tab" data-tab="sistema">⚙️ Sistema</button>
+    </nav>
+    <div class="status-bar">
+      <span id="pad-status" class="pad-indicator">🎮 Sem Controle</span>
+      <span id="relogio">00:00</span>
+    </div>
+  </header>
+
+  <main id="conteudo"></main>
+
+  <footer>
+    <div>
+      <kbd>Setas</kbd> Navegar &nbsp;•&nbsp;
+      <kbd>Q</kbd>/<kbd>E</kbd> ou <kbd>L1</kbd>/<kbd>R1</kbd> Mudar Guia &nbsp;•&nbsp;
+      <kbd>Enter</kbd>/<kbd>A</kbd> Abrir &nbsp;•&nbsp;
+      <kbd>ESC</kbd> ou <kbd>Select+Start</kbd> Sair
+    </div>
+    <div id="host-info">--</div>
+  </footer>
+
+  <div id="overlay">
+    <div class="overlay-top">
+      <strong id="overlay-titulo">Reproduzindo</strong>
+      <button class="btn-exit" onclick="fecharOverlay()">Sair (ESC / Select+Start)</button>
+    </div>
+    <div id="stage"></div>
+  </div>
+
+  <script>
+    const ABAS = ['jogos', 'filmes', 'streamings', 'fotos', 'sistema'];
+    let abaAtual = 'jogos';
+    let focoIndex = 0;
+    let dadosCache = null;
+
+    // Relogio
+    setInterval(() => {
+      const agora = new Date();
+      document.getElementById('relogio').textContent =
+        agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    }, 1000);
+
+    // Carrega dados da API
+    async function carregarDados() {
+      const res = await fetch('/api/dados');
+      dadosCache = await res.json();
+      document.getElementById('host-info').textContent =
+        `${dadosCache.sistema.host} • CPU ${dadosCache.sistema.cpu}% • RAM ${dadosCache.sistema.ram_pct}%`;
+      renderizarAba();
+    }
+
+    function trocarAba(novaAba) {
+      abaAtual = novaAba;
+      focoIndex = 0;
+      document.querySelectorAll('.tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === abaAtual);
+      });
+      renderizarAba();
+    }
+
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.addEventListener('click', () => trocarAba(btn.dataset.tab));
+    });
+
+    function atualizarFoco() {
+      const tiles = document.querySelectorAll('.tile');
+      if (!tiles.length) return;
+      if (focoIndex < 0) focoIndex = tiles.length - 1;
+      if (focoIndex >= tiles.length) focoIndex = 0;
+      tiles.forEach((t, i) => {
+        t.classList.toggle('focused', i === focoIndex);
+        if (i === focoIndex) t.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+    }
+
+    function renderizarAba() {
+      if (!dadosCache) return;
+      const main = document.getElementById('conteudo');
+      const { conteudo, sistema } = dadosCache;
+
+      if (abaAtual === 'jogos') {
+        if (!conteudo.jogos.length) {
+          main.innerHTML = `<p style="color:var(--muted)">Nenhum jogo encontrado. Coloque ROMs (.sms, .sfc, .nes, .gba) ou pastas HTML5 dentro da pasta <b>/jogos</b>.</p>`;
+          return;
+        }
+        main.innerHTML = `<div class="grid">${conteudo.jogos.map(j => `
+          <div class="tile" onclick="executarJogo('${j.nome}', '${j.tipo}', '${j.sistema}', '${j.url}')">
+            <div class="tile-icon">🕹️</div>
+            <div>
+              <div class="tile-title">${j.nome}</div>
+              <div class="tile-sub">${j.sistema}</div>
+            </div>
+          </div>`).join('')}</div>`;
+      }
+      else if (abaAtual === 'filmes') {
+        if (!conteudo.filmes.length) {
+          main.innerHTML = `<p style="color:var(--muted)">Nenhum filme encontrado. Coloque vídeos (.mp4, .webm) dentro da pasta <b>/filmes</b>.</p>`;
+          return;
+        }
+        main.innerHTML = `<div class="grid">${conteudo.filmes.map(f => `
+          <div class="tile" onclick="executarFilme('${f.nome}', '${f.url}')">
+            <div class="tile-icon">🎬</div>
+            <div>
+              <div class="tile-title">${f.nome}</div>
+              <div class="tile-sub">${f.ext} • ${f.tamanho}</div>
+            </div>
+          </div>`).join('')}</div>`;
+      }
+      else if (abaAtual === 'streamings') {
+        main.innerHTML = `<div class="grid">${conteudo.streamings.map(s => `
+          <div class="tile" style="border-top: 5px solid ${s.cor}" onclick="window.open('${s.url}', '_blank')">
+            <div class="tile-icon" style="color:${s.cor}">${s.icone}</div>
+            <div>
+              <div class="tile-title">${s.nome}</div>
+              <div class="tile-sub">Abrir App Web ↗</div>
+            </div>
+          </div>`).join('')}</div>`;
+      }
+      else if (abaAtual === 'fotos') {
+        if (!conteudo.fotos.length) {
+          main.innerHTML = `<p style="color:var(--muted)">Nenhuma foto encontrada. Adicione imagens (.jpg, .png) na pasta <b>/fotos</b>.</p>`;
+          return;
+        }
+        main.innerHTML = `<div class="grid">${conteudo.fotos.map(img => `
+          <div class="tile" onclick="verFoto('${img.nome}', '${img.url}')">
+            <img class="photo-thumb" src="${img.url}" alt="${img.nome}" />
+            <div class="tile-title">${img.nome}</div>
+          </div>`).join('')}</div>`;
+      }
+      else if (abaAtual === 'sistema') {
+        main.innerHTML = `<div class="grid">
+          <div class="tile"><div class="tile-sub">Computador</div><div class="tile-title">${sistema.host}</div><div class="tile-sub">${sistema.os}</div></div>
+          <div class="tile"><div class="tile-sub">Processador (CPU)</div><div class="tile-title">${sistema.cpu}%</div><div class="tile-sub">Uso em tempo real</div></div>
+          <div class="tile"><div class="tile-sub">Memória RAM</div><div class="tile-title">${sistema.ram_usada} / ${sistema.ram_total} GB</div><div class="tile-sub">${sistema.ram_pct}% ocupada</div></div>
+          <div class="tile"><div class="tile-sub">Armazenamento</div><div class="tile-title">${sistema.disco_livre} GB livres</div><div class="tile-sub">de ${sistema.disco_total} GB</div></div>
+        </div>`;
+      }
+      atualizarFoco();
+    }
+
+    // Execucao em Tela Cheia
+    function abrirOverlay(titulo, html) {
+      document.getElementById('overlay-titulo').textContent = titulo;
+      document.getElementById('stage').innerHTML = html;
+      document.getElementById('overlay').classList.add('open');
+    }
+
+    function fecharOverlay() {
+      document.getElementById('overlay').classList.remove('open');
+      document.getElementById('stage').innerHTML = '';
+    }
+
+    function executarFilme(nome, url) {
+      abrirOverlay(`🎬 ${nome}`, `<video src="${url}" controls autoplay></video>`);
+    }
+
+    function verFoto(nome, url) {
+      abrirOverlay(`🖼️ ${nome}`, `<img src="${url}" alt="${nome}" />`);
+    }
+
+    function executarJogo(nome, tipo, core, url) {
+      if (tipo === 'web') {
+        abrirOverlay(`🕹️ ${nome}`, `<iframe src="${url}"></iframe>`);
+      } else {
+        const emu = `<!DOCTYPE html><html><body style="margin:0;background:#000;overflow:hidden;">
+          <div id="game"></div>
+          <script>
+            EJS_player = '#game';
+            EJS_core = '${core}';
+            EJS_gameUrl = '${location.origin}${url}';
+            EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
+            EJS_startOnLoaded = true;
+          <\/script>
+          <script src="https://cdn.emulatorjs.org/stable/data/loader.js"><\/script>
+        </body></html>`;
+        const blob = new Blob([emu], { type: 'text/html' });
+        abrirOverlay(`🕹️ ${nome}`, `<iframe src="${URL.createObjectURL(blob)}" allow="gamepad; fullscreen"></iframe>`);
+      }
+    }
+
+    // Navegacao pelo Teclado
+    document.addEventListener('keydown', (e) => {
+      const overlayAberto = document.getElementById('overlay').classList.contains('open');
+      if (e.key === 'Escape' && overlayAberto) {
+        fecharOverlay();
+        return;
+      }
+      if (overlayAberto) return;
+
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { focoIndex++; atualizarFoco(); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { focoIndex--; atualizarFoco(); }
+      else if (e.key.toLowerCase() === 'e') {
+        const idx = (ABAS.indexOf(abaAtual) + 1) % ABAS.length;
+        trocarAba(ABAS[idx]);
+      }
+      else if (e.key.toLowerCase() === 'q') {
+        const idx = (ABAS.indexOf(abaAtual) - 1 + ABAS.length) % ABAS.length;
+        trocarAba(ABAS[idx]);
+      }
+      else if (e.key === 'Enter') {
+        const ativo = document.querySelector('.tile.focused');
+        if (ativo) ativo.click();
+      }
+    });
+
+    // Suporte a Controle USB (Gamepad API) + Atalho Select+Start
+    let ultimoInputPad = 0;
+    function loopGamepad() {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      const gp = pads[0];
+      const badge = document.getElementById('pad-status');
+
+      if (gp) {
+        badge.textContent = `🎮 Controle Conectado`;
+        badge.classList.add('connected');
+
+        const agora = Date.now();
+        const overlayAberto = document.getElementById('overlay').classList.contains('open');
+
+        // Select (8) + Start (9) fecha o jogo/filme (igual ao portal-saida.py)
+        if (gp.buttons[8]?.pressed && gp.buttons[9]?.pressed && overlayAberto) {
+          fecharOverlay();
+          ultimoInputPad = agora + 400;
+        }
+
+        if (!overlayAberto && agora - ultimoInputPad > 200) {
+          const eixoX = gp.axes[0] || 0;
+          const eixoY = gp.axes[1] || 0;
+
+          if (gp.buttons[15]?.pressed || gp.buttons[13]?.pressed || eixoX > 0.6 || eixoY > 0.6) {
+            focoIndex++; atualizarFoco(); ultimoInputPad = agora;
+          } else if (gp.buttons[14]?.pressed || gp.buttons[12]?.pressed || eixoX < -0.6 || eixoY < -0.6) {
+            focoIndex--; atualizarFoco(); ultimoInputPad = agora;
+          } else if (gp.buttons[5]?.pressed) { // R1
+            trocarAba(ABAS[(ABAS.indexOf(abaAtual) + 1) % ABAS.length]);
+            ultimoInputPad = agora + 100;
+          } else if (gp.buttons[4]?.pressed) { // L1
+            trocarAba(ABAS[(ABAS.indexOf(abaAtual) - 1 + ABAS.length) % ABAS.length]);
+            ultimoInputPad = agora + 100;
+          } else if (gp.buttons[0]?.pressed) { // Botao A / X
+            const ativo = document.querySelector('.tile.focused');
+            if (ativo) ativo.click();
+            ultimoInputPad = agora + 200;
+          }
+        }
+      } else {
+        badge.textContent = '🎮 Sem Controle';
+        badge.classList.remove('connected');
+      }
+      requestAnimationFrame(loopGamepad);
+    }
+
+    carregarDados();
+    setInterval(carregarDados, 5000);
+    requestAnimationFrame(loopGamepad);
+  </script>
+</body>
+</html>
