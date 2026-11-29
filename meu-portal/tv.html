@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Retro TV • Modo TV</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <style>
+    :root {
+      --bg: #090b10;
+      --card: #1a202e;
+      --focus: #38bdf8;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: radial-gradient(circle at top, #131b2e 0%, var(--bg) 70%);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1.05rem 2rem;
+      background: rgba(13, 17, 26, 0.88);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      gap: 1rem;
+    }
+    .logo {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: var(--focus);
+      letter-spacing: 0.5px;
+    }
+    .sub-badge {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 0.35rem 0.85rem;
+      border-radius: 999px;
+    }
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .pad-indicator {
+      padding: 0.32rem 0.7rem;
+      border-radius: 6px;
+      background: #1e293b;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .pad-indicator.connected {
+      background: rgba(34, 197, 94, 0.2);
+      color: #4ade80;
+    }
+    main {
+      flex: 1;
+      padding: 1.5rem 2rem;
+      overflow-y: auto;
+    }
+    .filter-bar {
+      display: flex;
+      gap: 0.75rem;
+      margin-bottom: 1.35rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .filter-bar input,
+    .filter-bar select {
+      background: #131722;
+      border: 2px solid #2a3346;
+      color: var(--text);
+      padding: 0.7rem 1.05rem;
+      border-radius: 10px;
+      font-size: 1rem;
+      outline: none;
+    }
+    .filter-bar input { flex: 1; min-width: 220px; }
+    .filter-bar input:focus,
+    .filter-bar select:focus { border-color: var(--focus); }
+    .tv-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 0.62rem 0.95rem;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      color: var(--focus);
+      cursor: pointer;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 1.2rem;
+    }
+    .tile {
+      background: var(--card);
+      border: 3px solid transparent;
+      border-radius: 14px;
+      padding: 1.2rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 150px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .tile:hover,
+    .tile.focused {
+      transform: scale(1.04);
+      border-color: var(--focus);
+      box-shadow: 0 0 25px rgba(56, 189, 248, 0.35);
+    }
+    .tile-icon { font-size: 2rem; margin-bottom: 0.65rem; }
+    .tv-logo {
+      height: 48px;
+      max-width: 145px;
+      object-fit: contain;
+      margin-bottom: 0.65rem;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 4px;
+      border-radius: 6px;
+    }
+    .tile-title { font-size: 1.06rem; font-weight: 700; word-break: break-word; }
+    .tile-sub { font-size: 0.78rem; color: var(--muted); margin-top: 0.35rem; text-transform: uppercase; }
+    footer {
+      padding: 0.8rem 2rem;
+      background: rgba(9, 11, 16, 0.95);
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    kbd {
+      background: #1e293b;
+      padding: 0.18rem 0.5rem;
+      border-radius: 4px;
+      color: var(--text);
+    }
+
+    /* Tela Cheia */
+    #overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: #000;
+      z-index: 999;
+      flex-direction: column;
+    }
+    #overlay.open { display: flex; }
+    .overlay-top {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      padding: 0.95rem 1.5rem;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.9), transparent);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 25;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .btn-ch {
+      background: rgba(30, 41, 59, 0.92);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 0.5rem 0.95rem;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .btn-ch:hover { background: var(--focus); color: #090b10; border-color: var(--focus); }
+    .btn-guide {
+      background: rgba(56, 189, 248, 0.22);
+      color: var(--focus);
+      border: 1px solid var(--focus);
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .btn-guide:hover,
+    .btn-guide.active { background: var(--focus); color: #090b10; }
+    .btn-exit {
+      background: #ef4444;
+      color: #fff;
+      border: none;
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #stage video { width: 100%; height: 100%; border: none; }
+    #osd-canal {
+      position: absolute;
+      bottom: 65px;
+      left: 32px;
+      background: rgba(15, 23, 42, 0.92);
+      border-left: 5px solid var(--focus);
+      padding: 0.95rem 1.45rem;
+      border-radius: 8px;
+      display: none;
+      align-items: center;
+      gap: 1rem;
+      z-index: 20;
+    }
+    #osd-canal.show { display: flex; }
+    #osd-num { font-size: 1.65rem; font-weight: 800; color: var(--focus); }
+
+    /* Guia Lateral Flutuante */
+    #tv-drawer {
+      position: absolute;
+      top: 0; right: 0; bottom: 0;
+      width: 410px;
+      max-width: 92vw;
+      background: rgba(9, 11, 16, 0.95);
+      backdrop-filter: blur(14px);
+      border-left: 1px solid rgba(56, 189, 248, 0.35);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 0.25s ease;
+      padding: 1.15rem;
+    }
+    #tv-drawer.open { transform: translateX(0); }
+    .drawer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.85rem;
+    }
+    .drawer-header h3 { font-size: 1.08rem; color: var(--focus); letter-spacing: 0.5px; }
+    .drawer-close {
+      background: #1e293b;
+      color: #fff;
+      border: none;
+      padding: 0.4rem 0.75rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .drawer-filters {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      margin-bottom: 0.85rem;
+    }
+    .drawer-filters select,
+    .drawer-filters input {
+      background: #131722;
+      border: 1px solid #2a3346;
+      color: var(--text);
+      padding: 0.58rem 0.85rem;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      outline: none;
+      width: 100%;
+    }
+    .drawer-filters select:focus,
+    .drawer-filters input:focus { border-color: var(--focus); }
+    #drawer-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      padding-right: 4px;
+    }
+    .drawer-item {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      padding: 0.68rem 0.85rem;
+      border-radius: 10px;
+      background: rgba(26, 32, 46, 0.78);
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: 0.12s;
+    }
+    .drawer-item:hover,
+    .drawer-item.focused {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--focus);
+    }
+    .drawer-item.playing {
+      border-left: 5px solid #4ade80;
+      background: rgba(34, 197, 94, 0.15);
+    }
+    .drawer-logo {
+      width: 40px;
+      height: 28px;
+      object-fit: contain;
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 5px;
+      padding: 2px;
+      flex-shrink: 0;
+    }
+    .drawer-num { font-weight: 800; color: var(--focus); font-size: 0.88rem; min-width: 32px; }
+    .drawer-info { overflow: hidden; flex: 1; }
+    .drawer-name { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .drawer-cat { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="display:flex;align-items:center;gap:0.85rem;">
+      <div class="logo">PORTAL RETRO TV</div>
+      <span class="sub-badge">📺 Modo TV</span>
+    </div>
+    <div class="status-bar">
+      <span id="pad-status" class="pad-indicator">🎮 Sem Controle</span>
+      <span id="relogio">00:00</span>
+    </div>
+  </header>
+
+  <main id="conteudo"></main>
+
+  <footer>
+    <div><kbd>Setas</kbd> Navegar • <kbd>OK / Enter</kbd> Assistir • <kbd>G</kbd> Lista de Canais • <kbd>Voltar / ESC</kbd> Fechar</div>
+    <div id="status-tv">Pronto para TV</div>
+  </footer>
+
+  <div id="overlay">
+    <div class="overlay-top">
+      <strong id="overlay-titulo">Reproduzindo</strong>
+      <div style="display:flex;gap:0.55rem;align-items:center;flex-wrap:wrap;">
+        <button class="btn-guide" id="btn-toggle-guia" onclick="toggleGuiaLateral()">☰ Canais (G)</button>
+        <button class="btn-ch" onclick="mudarCanal(-1)">◀ CH -</button>
+        <button class="btn-ch" onclick="mudarCanal(1)">CH + ▶</button>
+        <button class="btn-exit" onclick="fecharOverlay()">Sair (ESC)</button>
+      </div>
+    </div>
+    <div id="stage"></div>
+    <div id="osd-canal">
+      <div id="osd-num">01</div>
+      <div>
+        <div id="osd-nome" style="font-weight:700;font-size:1.15rem;">Canal</div>
+        <div id="osd-grupo" style="font-size:0.82rem;color:var(--muted);">TV ao Vivo</div>
+      </div>
+    </div>
+
+    <aside id="tv-drawer">
+      <div class="drawer-header">
+        <h3>📡 Lista de Canais</h3>
+        <button class="drawer-close" onclick="toggleGuiaLateral(false)">✕ Fechar</button>
+      </div>
+      <div class="drawer-filters">
+        <select id="drawer-grupo" onchange="drawerGrupo=this.value; renderizarListaDrawer()">
+          <option value="">Todas as categorias</option>
+        </select>
+        <input type="text" id="drawer-busca" placeholder="🔍 Filtrar canal..." oninput="drawerTexto=this.value; renderizarListaDrawer()" />
+      </div>
+      <div id="drawer-list"></div>
+    </aside>
+  </div>
+
+  <script>
+    const STORAGE_OCULTOS = 'portal_retro_tv_ocultos_v1';
+
+    let canaisOriginais = [];
+    let canaisVisiveis = [];
+    let ocultosLocalmente = new Set(JSON.parse(localStorage.getItem(STORAGE_OCULTOS) || '[]'));
+
+    let focoIndex = 0;
+    let hlsInstance = null;
+    let canalAtualIndex = -1;
+    let osdTimer = null;
+    let somMutadoPeloUsuario = false;
+
+    let filtroTexto = '';
+    let filtroGrupo = '';
+    let pularFalhosNaTv = true;
+
+    let canalTimeout = null;
+    let checkStallInterval = null;
+    let direcaoZapping = 1;
+    let pulandoCanal = false;
+    let streamConfirmado = false;
+
+    let drawerAberto = false;
+    let drawerGrupo = '';
+    let drawerTexto = '';
+    let drawerFocoIndex = 0;
+
+    setInterval(() => {
+      document.getElementById('relogio').textContent =
+        new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    }, 1000);
+
+    function salvarOcultosLocalmente() {
+      localStorage.setItem(STORAGE_OCULTOS, JSON.stringify([...ocultosLocalmente]));
+    }
+
+    function restaurarCanaisOcultos() {
+      ocultosLocalmente.clear();
+      salvarOcultosLocalmente();
+      recalcularCanaisVisiveis();
+      renderizarTela();
+    }
+
+    function recalcularCanaisVisiveis() {
+      canaisVisiveis = canaisOriginais.filter(c => !ocultosLocalmente.has(c.url));
+      const ocultosCount = canaisOriginais.length - canaisVisiveis.length;
+      const statusEl = document.getElementById('status-tv');
+      if (statusEl) {
+        statusEl.textContent = ocultosCount > 0
+          ? `${canaisVisiveis.length} canais ativos • ${ocultosCount} oculto(s) nesta TV`
+          : `${canaisVisiveis.length} canais prontos na TV`;
+      }
+    }
+
+    function parsearM3U(texto) {
+      const linhas = (texto || '').split(/\r?\n/);
+      const lista = [];
+      let meta = null;
+
+      for (const linha of linhas) {
+        const s = linha.trim();
+        if (!s || s.startsWith('#EXTM3U')) continue;
+        if (s.startsWith('#EXTINF:')) {
+          const logoMatch = s.match(/tvg-logo="([^"]*)"/);
+          const grupoMatch = s.match(/group-title="([^"]*)"/);
+          const nome = s.includes(',') ? s.split(',').slice(1).join(',').trim() : 'Canal';
+          meta = {
+            nome: nome || 'Canal',
+            logo: logoMatch ? logoMatch[1] : '',
+            grupo: grupoMatch && grupoMatch[1].trim() ? grupoMatch[1].trim() : 'TV Aberta e Regionais',
+            url: ''
+          };
+        } else if (!s.startsWith('#')) {
+          if (!meta) {
+            meta = {
+              nome: 'Canal',
+              logo: '',
+              grupo: 'TV Aberta e Regionais',
+              url: s
+            };
+          } else {
+            meta.url = s;
+          }
+          lista.push(meta);
+          meta = null;
+        }
+      }
+      return lista;
+    }
+
+    async function carregarCanaisParaTv() {
+      try {
+        const resApi = await fetch('/api/dados');
+        if (resApi.ok) {
+          const dados = await resApi.json();
+          const lista = dados?.conteudo?.canais || dados?.canais || [];
+          if (lista.length) {
+            canaisOriginais = lista;
+            recalcularCanaisVisiveis();
+            renderizarTela();
+            return;
+          }
+        }
+      } catch (_) {}
+
+      try {
+        const resM3u = await fetch('canais.m3u', { cache: 'no-store' });
+        if (resM3u.ok) {
+          const textoM3u = await resM3u.text();
+          canaisOriginais = parsearM3U(textoM3u);
+          recalcularCanaisVisiveis();
+          renderizarTela();
+          return;
+        }
+      } catch (_) {}
+
+      document.getElementById('conteudo').innerHTML = `
+        <p style="color:var(--muted);font-size:1.05rem;">
+          Não foi possível carregar a lista de canais. Verifique se o <strong>canais.m3u</strong> ou o servidor está disponível.
+        </p>`;
+    }
+
+    function atualizarFoco() {
+      const tiles = document.querySelectorAll('.tile');
+      if (!tiles.length) return;
+      if (focoIndex < 0) focoIndex = tiles.length - 1;
+      if (focoIndex >= tiles.length) focoIndex = 0;
+      tiles.forEach((t, i) => {
+        t.classList.toggle('focused', i === focoIndex);
+        if (i === focoIndex) t.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+    }
+
+    function renderizarGridCanais() {
+      const filtrados = canaisVisiveis
+        .map((c, idx) => ({ ...c, idxOriginal: idx }))
+        .filter(c =>
+          (!filtroGrupo || c.grupo === filtroGrupo) &&
+          (!filtroTexto || c.nome.toLowerCase().includes(filtroTexto.toLowerCase()))
+        );
+
+      const grid = document.getElementById('grid-canais');
+      if (!grid) return;
+
+      grid.innerHTML = filtrados.length
+        ? filtrados.map(c => `
+          <div class="tile" tabindex="0" onclick="abrirCanalPorIndice(${c.idxOriginal})">
+            ${c.logo
+              ? `<img class="tv-logo" src="${c.logo}" loading="lazy" onerror="this.style.display='none'" />`
+              : `<div class="tile-icon">📺</div>`}
+            <div>
+              <div class="tile-title">${String(c.idxOriginal + 1).padStart(3, '0')} • ${c.nome}</div>
+              <div class="tile-sub">${c.grupo}</div>
+            </div>
+          </div>`).join('')
+        : `<p style="color:var(--muted)">Nenhum canal encontrado para esse filtro.</p>`;
+
+      if (focoIndex >= filtrados.length) focoIndex = 0;
+      atualizarFoco();
+    }
+
+    function renderizarTela() {
+      const main = document.getElementById('conteudo');
+      const grupos = [...new Set(canaisVisiveis.map(c => c.grupo))].sort();
+      const totalOcultos = ocultosLocalmente.size;
+
+      main.innerHTML = `
+        <div class="filter-bar">
+          <input
+            type="text"
+            id="busca-tv"
+            placeholder="🔍 Buscar canal..."
+            value="${filtroTexto}"
+            oninput="filtroTexto=this.value; renderizarGridCanais()"
+          />
+          <select id="filtro-grupo" onchange="filtroGrupo=this.value; renderizarGridCanais()">
+            <option value="">Todas as categorias (${canaisVisiveis.length} canais)</option>
+            ${grupos.map(g => `<option value="${g}" ${g === filtroGrupo ? 'selected' : ''}>${g}</option>`).join('')}
+          </select>
+          <label class="tv-pill" title="Pula canais que não abrirem nesta TV (nunca oculta canal que já iniciou)">
+            <input type="checkbox" ${pularFalhosNaTv ? 'checked' : ''} onchange="pularFalhosNaTv=this.checked" />
+            ⏭️ Pular sem sinal na TV
+          </label>
+          ${totalOcultos > 0 ? `
+            <button class="tv-pill" onclick="restaurarCanaisOcultos()">
+              ♻️ Restaurar ${totalOcultos} oculto(s)
+            </button>` : ''}
+        </div>
+        <div class="grid" id="grid-canais"></div>`;
+
+      renderizarGridCanais();
+    }
+
+    function toggleGuiaLateral(forcarEstado) {
+      if (canalAtualIndex === -1) return;
+      drawerAberto = typeof forcarEstado === 'boolean' ? forcarEstado : !drawerAberto;
+      const drawer = document.getElementById('tv-drawer');
+      const btn = document.getElementById('btn-toggle-guia');
+      drawer.classList.toggle('open', drawerAberto);
+      btn.classList.toggle('active', drawerAberto);
+
+      if (drawerAberto) {
+        const grupos = [...new Set(canaisVisiveis.map(c => c.grupo))].sort();
+        const select = document.getElementById('drawer-grupo');
+        select.innerHTML =
+          `<option value="">Todas as categorias (${canaisVisiveis.length})</option>` +
+          grupos.map(g => `<option value="${g}" ${g === drawerGrupo ? 'selected' : ''}>${g}</option>`).join('');
+        renderizarListaDrawer(true);
+      }
+    }
+
+    function atualizarFocoDrawer() {
+      const itens = document.querySelectorAll('.drawer-item');
+      if (!itens.length) return;
+      if (drawerFocoIndex < 0) drawerFocoIndex = itens.length - 1;
+      if (drawerFocoIndex >= itens.length) drawerFocoIndex = 0;
+      itens.forEach((el, i) => {
+        el.classList.toggle('focused', i === drawerFocoIndex);
+        if (i === drawerFocoIndex) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+    }
+
+    function renderizarListaDrawer(focarAtual = false) {
+      const filtrados = canaisVisiveis
+        .map((c, idx) => ({ ...c, idxOriginal: idx }))
+        .filter(c =>
+          (!drawerGrupo || c.grupo === drawerGrupo) &&
+          (!drawerTexto || c.nome.toLowerCase().includes(drawerTexto.toLowerCase()))
+        );
+
+      const lista = document.getElementById('drawer-list');
+      lista.innerHTML = filtrados.length
+        ? filtrados.map(c => `
+          <div class="drawer-item ${c.idxOriginal === canalAtualIndex ? 'playing' : ''}" onclick="abrirCanalPorIndice(${c.idxOriginal})">
+            <span class="drawer-num">${String(c.idxOriginal + 1).padStart(3, '0')}</span>
+            ${c.logo ? `<img class="drawer-logo" src="${c.logo}" loading="lazy" onerror="this.style.display='none'" />` : ''}
+            <div class="drawer-info">
+              <div class="drawer-name">${c.nome}</div>
+              <div class="drawer-cat">${c.grupo}</div>
+            </div>
+          </div>`).join('')
+        : `<p style="color:var(--muted);padding:1rem;font-size:0.9rem;">Nenhum canal encontrado.</p>`;
+
+      if (focarAtual) {
+        const pos = filtrados.findIndex(c => c.idxOriginal === canalAtualIndex);
+        drawerFocoIndex = pos !== -1 ? pos : 0;
+      } else {
+        drawerFocoIndex = 0;
+      }
+      atualizarFocoDrawer();
+    }
+
+    function limparTimersCanal() {
+      clearTimeout(canalTimeout);
+      clearInterval(checkStallInterval);
+      canalTimeout = null;
+      checkStallInterval = null;
+    }
+
+    function abrirOverlay(titulo, html) {
+      document.getElementById('overlay-titulo').textContent = titulo;
+      document.getElementById('stage').innerHTML = html;
+      document.getElementById('overlay').classList.add('open');
+    }
+
+    function fecharOverlay() {
+      limparTimersCanal();
+      if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+      canalAtualIndex = -1;
+      pulandoCanal = false;
+      streamConfirmado = false;
+      drawerAberto = false;
+      document.getElementById('tv-drawer').classList.remove('open');
+      document.getElementById('btn-toggle-guia').classList.remove('active');
+      document.getElementById('osd-canal').classList.remove('show');
+      document.getElementById('overlay').classList.remove('open');
+      document.getElementById('stage').innerHTML = '';
+      renderizarTela();
+    }
+
+    function confirmarStreamVivo() {
+      streamConfirmado = true;
+      clearTimeout(canalTimeout);
+    }
+
+    function tratarCanalFalhoNaTv(motivo, permitirOcultarNaTv = false) {
+      limparTimersCanal();
+      if (canalAtualIndex === -1 || pulandoCanal) return;
+      pulandoCanal = true;
+
+      const idxFalho = canalAtualIndex;
+      const canalFalho = canaisVisiveis[idxFalho];
+
+      // Se o canal já iniciou (streamConfirmado = true), ele funciona: travamento é sinal/rede, nunca oculta
+      const podeOcultar = permitirOcultarNaTv && !streamConfirmado && pularFalhosNaTv && canalFalho;
+      if (podeOcultar) {
+        ocultosLocalmente.add(canalFalho.url);
+        salvarOcultosLocalmente();
+        recalcularCanaisVisiveis();
+      }
+
+      document.getElementById('osd-grupo').textContent = `⏭️ ${motivo} — avançando...`;
+      document.getElementById('osd-canal').classList.add('show');
+
+      canalTimeout = setTimeout(() => {
+        pulandoCanal = false;
+        if (canalAtualIndex === -1) return;
+        const totalNovo = canaisVisiveis.length;
+        if (!totalNovo) { fecharOverlay(); return; }
+        const proximo = direcaoZapping >= 0
+          ? (idxFalho >= totalNovo ? 0 : idxFalho)
+          : (idxFalho - 1 < 0 ? totalNovo - 1 : idxFalho - 1);
+        abrirCanalPorIndice(proximo, direcaoZapping);
+      }, 1000);
+    }
+
+    function abrirCanalPorIndice(idx, dir = 1) {
+      if (!canaisVisiveis.length) return;
+      direcaoZapping = dir;
+      pulandoCanal = false;
+      streamConfirmado = false;
+      limparTimersCanal();
+
+      if (idx < 0) idx = canaisVisiveis.length - 1;
+      if (idx >= canaisVisiveis.length) idx = 0;
+      canalAtualIndex = idx;
+      const c = canaisVisiveis[idx];
+
+      if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+      abrirOverlay(
+        `📺 CH ${String(idx + 1).padStart(3, '0')} - ${c.nome}`,
+        `<video id="tv-player" controls autoplay></video>`
+      );
+
+      if (drawerAberto) renderizarListaDrawer(true);
+
+      document.getElementById('osd-num').textContent = String(idx + 1).padStart(3, '0');
+      document.getElementById('osd-nome').textContent = c.nome;
+      document.getElementById('osd-grupo').textContent = c.grupo;
+      const osd = document.getElementById('osd-canal');
+      osd.classList.add('show');
+      clearTimeout(osdTimer);
+      osdTimer = setTimeout(() => osd.classList.remove('show'), 3500);
+
+      const v = document.getElementById('tv-player');
+      v.muted = somMutadoPeloUsuario;
+      v.addEventListener('volumechange', () => {
+        if (!pulandoCanal && canalAtualIndex !== -1) {
+          somMutadoPeloUsuario = v.muted;
+        }
+      });
+
+      let ultimoTempo = -1;
+      let ciclosParados = 0;
+
+      v.addEventListener('playing', confirmarStreamVivo, { once: true });
+      v.addEventListener('timeupdate', () => {
+        if (v.currentTime > 0.2) confirmarStreamVivo();
+      });
+
+      canalTimeout = setTimeout(() => {
+        if (!streamConfirmado) {
+          tratarCanalFalhoNaTv('Canal demorou para responder', false);
+        }
+      }, 6500);
+
+      checkStallInterval = setInterval(() => {
+        if (canalAtualIndex === -1 || pulandoCanal) return;
+        if (Math.abs(v.currentTime - ultimoTempo) < 0.05) {
+          ciclosParados++;
+          if (ciclosParados >= 6) {
+            // Nunca oculta canal que já iniciou e travou por oscilação de rede
+            tratarCanalFalhoNaTv(streamConfirmado ? 'Sinal oscilou' : 'Sem sinal na TV', false);
+          }
+        } else {
+          ultimoTempo = v.currentTime;
+          ciclosParados = 0;
+          confirmarStreamVivo();
+        }
+      }, 1000);
+
+      if (Hls.isSupported()) {
+        hlsInstance = new Hls({
+          manifestLoadingTimeOut: 5000,
+          levelLoadingTimeOut: 5000,
+          fragLoadingTimeOut: 5000
+        });
+        hlsInstance.loadSource(c.url);
+        hlsInstance.attachMedia(v);
+        hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
+          v.play().catch(() => {});
+        });
+        hlsInstance.on(Hls.Events.ERROR, (ev, data) => {
+          // Só considera ocultar na TV se for erro fatal ANTES de o stream iniciar
+          if (data.fatal && !streamConfirmado) {
+            tratarCanalFalhoNaTv('Canal indisponível', true);
+          }
+        });
+      } else {
+        v.src = c.url;
+        v.onerror = () => tratarCanalFalhoNaTv('Erro ao reproduzir', !streamConfirmado);
+        v.play().catch(() => {});
+      }
+    }
+
+    function mudarCanal(d) {
+      if (canalAtualIndex !== -1) abrirCanalPorIndice(canalAtualIndex + d, d);
+    }
+
+    document.addEventListener('keydown', e => {
+      if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') {
+        if (e.key === 'Escape') document.activeElement.blur();
+        return;
+      }
+
+      const open = document.getElementById('overlay').classList.contains('open');
+      const teclaVoltar = e.key === 'Escape' || e.key === 'Backspace' || e.key === 'BrowserBack';
+
+      if (open) {
+        if (teclaVoltar) {
+          e.preventDefault();
+          if (drawerAberto) toggleGuiaLateral(false);
+          else fecharOverlay();
+        } else if (canalAtualIndex !== -1 && e.key.toLowerCase() === 'g') {
+          toggleGuiaLateral();
+        } else if (drawerAberto) {
+          if (e.key === 'ArrowDown') { e.preventDefault(); drawerFocoIndex++; atualizarFocoDrawer(); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); drawerFocoIndex--; atualizarFocoDrawer(); }
+          else if (e.key === 'Enter') { e.preventDefault(); document.querySelector('.drawer-item.focused')?.click(); }
+        } else if (canalAtualIndex !== -1 && (e.key === 'PageUp' || e.key === 'ArrowUp')) {
+          e.preventDefault();
+          mudarCanal(1);
+        } else if (canalAtualIndex !== -1 && (e.key === 'PageDown' || e.key === 'ArrowDown')) {
+          e.preventDefault();
+          mudarCanal(-1);
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        focoIndex++;
+        atualizarFoco();
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        focoIndex--;
+        atualizarFoco();
+      } else if (e.key === 'Enter') {
+        const ativo = document.activeElement;
+        if (ativo && ativo.classList.contains('tile')) {
+          ativo.click();
+        } else {
+          document.querySelector('.tile.focused')?.click();
+        }
+      }
+    });
+
+    let lastPad = 0;
+    function loopGamepad() {
+      const gp = (navigator.getGamepads ? navigator.getGamepads() : [])[0];
+      const badge = document.getElementById('pad-status');
+      if (gp) {
+        badge.textContent = '🎮 Controle Conectado';
+        badge.classList.add('connected');
+        const now = Date.now();
+        const open = document.getElementById('overlay').classList.contains('open');
+        if (gp.buttons[8]?.pressed && gp.buttons[9]?.pressed && open) {
+          fecharOverlay();
+          lastPad = now + 400;
+        } else if (open && canalAtualIndex !== -1 && now - lastPad > 220) {
+          if (gp.buttons[3]?.pressed) { toggleGuiaLateral(); lastPad = now + 150; }
+          else if (drawerAberto) {
+            const y = gp.axes[1] || 0;
+            if (gp.buttons[13]?.pressed || y > 0.6) { drawerFocoIndex++; atualizarFocoDrawer(); lastPad = now; }
+            else if (gp.buttons[12]?.pressed || y < -0.6) { drawerFocoIndex--; atualizarFocoDrawer(); lastPad = now; }
+            else if (gp.buttons[0]?.pressed) { document.querySelector('.drawer-item.focused')?.click(); lastPad = now + 150; }
+            else if (gp.buttons[1]?.pressed) { toggleGuiaLateral(false); lastPad = now + 150; }
+          } else {
+            if (gp.buttons[5]?.pressed || gp.buttons[12]?.pressed) { mudarCanal(1); lastPad = now + 100; }
+            else if (gp.buttons[4]?.pressed || gp.buttons[13]?.pressed) { mudarCanal(-1); lastPad = now + 100; }
+          }
+        } else if (!open && now - lastPad > 200) {
+          const x = gp.axes[0] || 0;
+          const y = gp.axes[1] || 0;
+          if (gp.buttons[15]?.pressed || gp.buttons[13]?.pressed || x > 0.6 || y > 0.6) { focoIndex++; atualizarFoco(); lastPad = now; }
+          else if (gp.buttons[14]?.pressed || gp.buttons[12]?.pressed || x < -0.6 || y < -0.6) { focoIndex--; atualizarFoco(); lastPad = now; }
+          else if (gp.buttons[0]?.pressed) { document.querySelector('.tile.focused')?.click(); lastPad = now + 200; }
+        }
+      } else {
+        badge.textContent = '🎮 Sem Controle';
+        badge.classList.remove('connected');
+      }
+      requestAnimationFrame(loopGamepad);
+    }
+
+    carregarCanaisParaTv();
+    requestAnimationFrame(loopGamepad);
+  </script>
+</body>
+</html>
